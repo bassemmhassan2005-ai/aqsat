@@ -1,0 +1,363 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create project
+        run: |
+          mkdir -p proj && cd proj
+          mkdir -p .
+          cat > settings.gradle <<'AQSAT_EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "Aqsat"
+          include ':app'
+          AQSAT_EOF
+          mkdir -p app
+          cat > app/build.gradle <<'AQSAT_EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.aqsat.app'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.aqsat.app"
+                  minSdk 21
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          AQSAT_EOF
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'AQSAT_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="@string/app_name"
+                  android:icon="@drawable/ic_launcher"
+                  android:supportsRtl="true"
+                  android:allowBackup="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          AQSAT_EOF
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/strings.xml <<'AQSAT_EOF'
+          <resources><string name="app_name">دفتر الأقساط</string></resources>
+          AQSAT_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_launcher.xml <<'AQSAT_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFD84A" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#101418" android:pathData="M26,30h56a6,6 0 0 1 6,6v36a6,6 0 0 1 -6,6h-56a6,6 0 0 1 -6,-6v-36a6,6 0 0 1 6,-6z"/>
+              <path android:fillColor="#FFD84A" android:pathData="M30,40h12v12h-12zM46,40h12v12h-12z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M62,40h12v12h-12zM30,58h44v6h-44z"/>
+          </vector>
+          AQSAT_EOF
+          mkdir -p app/src/main/java/com/aqsat/app
+          cat > app/src/main/java/com/aqsat/app/MainActivity.java <<'AQSAT_EOF'
+          package com.aqsat.app;
+
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  web = new WebView(this);
+                  web.setBackgroundColor(Color.WHITE);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);   // localStorage = حفظ البيانات على الموبايل
+                  s.setAllowFileAccess(true);
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+              }
+          }
+          AQSAT_EOF
+          mkdir -p app/src/main/assets
+          cat > app/src/main/assets/index.html <<'AQSAT_EOF'
+          <!DOCTYPE html>
+          <html lang="ar" dir="rtl">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>دفتر الأقساط</title>
+          <style>
+          /* VOICE: هادئ وعملي، دفتر حسابات شخصي
+             IDEA: كارت قسط ورقي عليه خانات تتشطب كل شهر
+             PICTURE: رقم المتبقي الكبير على شريحة صفراء + خانات الأقساط لكل جهاز
+             COLOUR and TYPE: أبيض، حبر داكن، أصفر للرقم الأهم، Cairo
+             LAYOUT: عمود واحد للموبايل: الملخص، زر الإضافة، الكروت */
+          :root{color-scheme:light;--bg:#ffffff;--ink:#101418;--mut:#5b6670;--line:#e3e7ea;--card:#f6f7f8;--y:#ffd84a;--yk:#101418;--ok:#1f7a4d;--bad:#b3261e}
+          :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+          *{box-sizing:border-box;min-width:0}
+          body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif;overflow-x:clip}
+          .wrap{max-width:720px;margin:0 auto;padding:20px max(4vw,16px) 100px}
+          h1{font-size:30px;line-height:1.1;margin:4px 0 14px;font-weight:800}
+          .sum{background:var(--y);color:var(--yk);border-radius:18px;padding:20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+          .sum .big{grid-column:1/-1}
+          .sum small{display:block;font-size:14px;opacity:.75}
+          .sum b{font-size:20px;white-space:nowrap}
+          .sum .big b{font-size:clamp(34px,10vw,48px);line-height:1.1}
+          .bar{display:flex;gap:10px;margin:18px 0 10px;align-items:center;flex-wrap:wrap}
+          .bar input{flex:1 1 180px}
+          button,input,select{font:inherit;font-size:16px}
+          button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;cursor:pointer;font-weight:600}
+          button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+          button.dan{color:var(--bad)}
+          button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+          input,select{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);color:var(--ink);width:100%}
+          .card{border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;background:var(--bg)}
+          .card.done{opacity:.7}
+          .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+          .top h2{margin:0;font-size:20px;line-height:1.3}
+          .tag{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--card);white-space:nowrap}
+          .tag.ok{color:var(--ok)}.tag.late{color:var(--bad)}
+          .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+          .grid div{background:var(--card);border-radius:12px;padding:8px 10px}
+          .grid small{display:block;color:var(--mut);font-size:13px}
+          .grid b{white-space:nowrap;font-size:17px}
+          .cells{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 12px}
+          .cells i{width:22px;height:22px;border-radius:6px;border:2px solid var(--line)}
+          .cells i.p{background:var(--ink);border-color:var(--ink)}
+          .cells i.n{border-color:var(--y);background:color-mix(in srgb,var(--y) 35%,transparent)}
+          .meta{color:var(--mut);font-size:14px;margin:0}
+          .acts{display:flex;gap:8px;flex-wrap:wrap}
+          .acts .pri{flex:1 1 160px}
+          .empty{text-align:center;color:var(--mut);padding:40px 10px;border:2px dashed var(--line);border-radius:18px;margin-top:14px}
+          dialog{border:0;border-radius:20px;padding:0;width:min(560px,94vw);background:var(--bg);color:var(--ink)}
+          dialog::backdrop{background:rgba(0,0,0,.45)}
+          form{padding:20px;display:grid;gap:12px}
+          form h3{margin:0;font-size:22px}
+          label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+          .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+          .hint{font-size:14px;color:var(--mut);margin:0}
+          .row{display:flex;gap:8px;justify-content:flex-start;flex-wrap:wrap}
+          #note{font-size:13px;color:var(--mut);margin-top:10px}
+          #toast{position:fixed;bottom:18px;inset-inline:16px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;display:none;justify-content:space-between;align-items:center;gap:10px}
+          #toast button{min-height:36px;background:transparent;color:var(--y);border:0}
+          @media(max-width:420px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+          @media(prefers-reduced-motion:no-preference){.cells i{transition:background .2s}}
+          </style>
+          </head>
+          <body>
+          <div class="wrap">
+            <h1>دفتر الأقساط</h1>
+            <section class="sum" aria-live="polite">
+              <div class="big"><small>إجمالي المتبقي عليك</small><b id="sRem">0 ج.م</b></div>
+              <div><small>أقساط الشهر ده</small><b id="sMon">0 ج.م</b></div>
+              <div><small>أجهزة لسه عليها أقساط</small><b id="sCnt">0</b></div>
+            </section>
+            <div class="bar">
+              <button class="pri" id="addBtn">+ جهاز جديد</button>
+              <input id="q" type="search" placeholder="ابحث باسم الجهاز" aria-label="بحث">
+              <select id="flt" aria-label="عرض" style="flex:0 1 150px">
+                <option value="open">لسه عليه أقساط</option>
+                <option value="all">الكل</option>
+                <option value="done">خلص</option>
+              </select>
+            </div>
+            <div id="list"></div>
+            <p id="note">جاري التحميل…</p>
+          </div>
+
+          <dialog id="dlg">
+            <form id="frm">
+              <h3 id="fTitle">جهاز جديد</h3>
+              <label>اسم الجهاز<input id="fName" required maxlength="80" placeholder="مثلاً: ثلاجة توشيبا 16 قدم"></label>
+              <label>اشتريته من (اختياري)<input id="fShop" maxlength="80" placeholder="اسم المحل أو الشركة"></label>
+              <div class="two">
+                <label>المبلغ الكلي بالتقسيط<input id="fTotal" type="number" inputmode="decimal" min="0" step="any" required></label>
+                <label>المقدم المدفوع<input id="fDown" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+              </div>
+              <div class="two">
+                <label>عدد الأقساط<input id="fN" type="number" inputmode="numeric" min="1" step="1" required></label>
+                <label>قيمة القسط<input id="fInst" type="number" inputmode="decimal" min="0" step="any" required></label>
+              </div>
+              <p class="hint" id="fHint">قيمة القسط بتتحسب لوحدها، وتقدر تعدلها.</p>
+              <div class="two">
+                <label>تاريخ أول قسط<input id="fStart" type="date" required></label>
+                <label>أقساط اتدفعت فعلاً<input id="fPaid" type="number" inputmode="numeric" min="0" step="1" value="0"></label>
+              </div>
+              <div class="row">
+                <button class="pri" type="submit">حفظ</button>
+                <button type="button" id="fCancel">إلغاء</button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog id="cdlg">
+            <form id="cfrm">
+              <h3>حذف الجهاز؟</h3>
+              <p class="hint" id="cTxt"></p>
+              <div class="row"><button class="pri dan" type="submit" style="background:var(--bad);border-color:var(--bad);color:#fff">احذف</button><button type="button" id="cNo">لا</button></div>
+            </form>
+          </dialog>
+
+          <div id="toast" role="status"><span id="tTxt"></span><button id="tUndo">تراجع</button></div>
+
+          <script>
+          {
+          const $=id=>document.getElementById(id);
+          const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const fmt=n=>(Math.round((+n||0)*100)/100).toLocaleString('ar-EG')+' ج.م';
+          const num=n=>(+n||0).toLocaleString('ar-EG');
+          const LS='aqsat-v1';
+          let items=[],editing=null,delId=null,undoFn=null,tTimer=null;
+
+          function addMonths(iso,m){const [y,mo,d]=iso.split('-').map(Number);const dt=new Date(y,mo-1+m,1);const last=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();dt.setDate(Math.min(d,last));return dt}
+          function dstr(dt){return dt.toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'})}
+          function calc(it){
+            const n=Math.max(1,+it.n||1),paid=Math.min(n,Math.max(0,+it.paid||0)),rem=n-paid;
+            const inst=+it.inst||0,remAmt=rem*inst;
+            const next=rem?addMonths(it.start,paid):null;
+            const today=new Date();today.setHours(0,0,0,0);
+            const late=next&&next<today;
+            return {n,paid,rem,inst,remAmt,next,late};
+          }
+          function lsLoad(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return []}}
+          function lsSave(){try{localStorage.setItem(LS,JSON.stringify(items))}catch(e){}}
+
+          function save(it){
+            const i=items.findIndex(x=>x.id===it.id);
+            if(i>=0)items[i]=it;else items.push(it);
+            lsSave();render();
+          }
+          function del(id){
+            items=items.filter(x=>x.id!==id);lsSave();render();
+          }
+          function note(t){$('note').textContent=t}
+          function toast(t,undo){
+            $('tTxt').textContent=t;undoFn=undo;$('tUndo').style.display=undo?'':'none';
+            $('toast').style.display='flex';clearTimeout(tTimer);tTimer=setTimeout(()=>{$('toast').style.display='none';undoFn=null},5000);
+          }
+
+          function render(){
+            const q=$('q').value.trim(),f=$('flt').value;
+            let tot=0,mon=0,cnt=0;const now=new Date();
+            for(const it of items){const c=calc(it);tot+=c.remAmt;if(c.rem)cnt++;
+              if(c.next&&(c.late||(c.next.getMonth()===now.getMonth()&&c.next.getFullYear()===now.getFullYear())))mon+=c.inst}
+            $('sRem').textContent=fmt(tot);$('sMon').textContent=fmt(mon);$('sCnt').textContent=num(cnt);
+            const list=items.filter(it=>{const c=calc(it);
+              if(f==='open'&&!c.rem)return false;if(f==='done'&&c.rem)return false;
+              return !q||(it.name+' '+(it.shop||'')).includes(q)})
+              .sort((a,b)=>{const A=calc(a),B=calc(b);return (A.next?A.next:9e15)-(B.next?B.next:9e15)});
+            if(!items.length){$('list').innerHTML='<div class="empty"><b>لسه مفيش أجهزة</b><br>دوس على «+ جهاز جديد» وسجل أول حاجة اشتريتها بالتقسيط.</div>';return}
+            if(!list.length){$('list').innerHTML='<div class="empty">مفيش نتايج هنا.</div>';return}
+            $('list').innerHTML=list.map(it=>{const c=calc(it);
+              const cells=Array.from({length:c.n},(_,k)=>`<i class="${k<c.paid?'p':k===c.paid?'n':''}" title="قسط ${k+1}"></i>`).join('');
+              const tag=!c.rem?'<span class="tag ok">خلص ✓</span>':c.late?'<span class="tag late">متأخر</span>':`<span class="tag">باقي ${num(c.rem)}</span>`;
+              return `<article class="card${c.rem?'':' done'}">
+                <div class="top"><div><h2>${esc(it.name)}</h2>${it.shop?`<p class="meta">${esc(it.shop)}</p>`:''}</div>${tag}</div>
+                <div class="grid">
+                  <div><small>المبلغ الكلي</small><b>${fmt(it.total)}</b></div>
+                  <div><small>قيمة القسط</small><b>${fmt(c.inst)}</b></div>
+                  <div><small>الأقساط</small><b>${num(c.paid)} / ${num(c.n)}</b></div>
+                  <div><small>الأقساط المتبقية</small><b>${num(c.rem)}</b></div>
+                  <div><small>المبلغ المتبقي</small><b>${fmt(c.remAmt)}</b></div>
+                  <div><small>المقدم</small><b>${fmt(it.down)}</b></div>
+                </div>
+                ${c.n<=60?`<div class="cells" aria-hidden="true">${cells}</div>`:''}
+                <p class="meta" style="margin-bottom:10px">${c.next?`القسط الجاي: <b>${dstr(c.next)}</b>`:`آخر قسط كان ${dstr(addMonths(it.start,c.n-1))}`}</p>
+                <div class="acts">
+                  ${c.rem?`<button class="pri" data-a="pay" data-id="${esc(it.id)}">دفعت القسط ✓</button>`:''}
+                  ${c.paid?`<button data-a="unpay" data-id="${esc(it.id)}">إلغاء آخر قسط</button>`:''}
+                  <button data-a="edit" data-id="${esc(it.id)}">تعديل</button>
+                  <button class="dan" data-a="del" data-id="${esc(it.id)}">حذف</button>
+                </div></article>`}).join('');
+          }
+
+          function openForm(it){
+            editing=it||null;$('fTitle').textContent=it?'تعديل الجهاز':'جهاز جديد';
+            $('fName').value=it?.name||'';$('fShop').value=it?.shop||'';
+            $('fTotal').value=it?.total??'';$('fDown').value=it?.down??0;
+            $('fN').value=it?.n??'';$('fInst').value=it?.inst??'';
+            $('fStart').value=it?.start||new Date().toISOString().slice(0,10);
+            $('fPaid').value=it?.paid??0;$('fInst').dataset.manual=it?'1':'';
+            $('dlg').showModal();
+          }
+          function autoInst(){
+            if($('fInst').dataset.manual)return;
+            const t=+$('fTotal').value||0,d=+$('fDown').value||0,n=+$('fN').value||0;
+            if(n>0&&t>0)$('fInst').value=Math.round(Math.max(0,t-d)/n*100)/100;
+          }
+          ['fTotal','fDown','fN'].forEach(id=>$(id).addEventListener('input',autoInst));
+          $('fInst').addEventListener('input',()=>{$('fInst').dataset.manual=$('fInst').value?'1':''});
+          $('addBtn').onclick=()=>openForm();
+          $('fCancel').onclick=()=>$('dlg').close();
+          $('frm').addEventListener('submit',e=>{e.preventDefault();
+            const n=Math.max(1,Math.round(+$('fN').value));
+            const it={id:editing?.id||('d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
+              name:$('fName').value.trim(),shop:$('fShop').value.trim(),total:+$('fTotal').value||0,down:+$('fDown').value||0,
+              n,inst:+$('fInst').value||0,start:$('fStart').value,paid:Math.min(n,Math.max(0,Math.round(+$('fPaid').value||0))),
+              created:editing?.created||Date.now()};
+            $('dlg').close();save(it);toast(editing?'اتعدل':'اتضاف الجهاز');
+          });
+          $('list').addEventListener('click',e=>{
+            const b=e.target.closest('button[data-a]');if(!b)return;
+            const it=items.find(x=>x.id===b.dataset.id);if(!it)return;const a=b.dataset.a;
+            if(a==='pay'){const old={...it};save({...it,paid:it.paid+1});toast('اتسجل دفع القسط',()=>save(old))}
+            else if(a==='unpay'){const old={...it};save({...it,paid:it.paid-1});toast('اتلغى آخر قسط',()=>save(old))}
+            else if(a==='edit')openForm(it);
+            else if(a==='del'){delId=it.id;$('cTxt').textContent='هيتحذف «'+it.name+'» وكل بياناته.';$('cdlg').showModal()}
+          });
+          $('cNo').onclick=()=>$('cdlg').close();
+          $('cfrm').addEventListener('submit',e=>{e.preventDefault();$('cdlg').close();
+            const old=items.find(x=>x.id===delId);if(!old)return;del(delId);toast('اتحذف',()=>save(old))});
+          $('tUndo').onclick=()=>{const f=undoFn;undoFn=null;$('toast').style.display='none';if(f)f()};
+          $('q').addEventListener('input',render);$('flt').addEventListener('change',render);
+
+          items=lsLoad();render();note('البيانات محفوظة على الموبايل ده.');
+
+          }
+          </script>
+          </body>
+          </html>
+          AQSAT_EOF
+      - name: Build
+        working-directory: proj
+        run: gradle assembleRelease --no-daemon
+      - run: cp proj/app/build/outputs/apk/release/app-release.apk aqsat.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Aqsat ${{ github.run_number }}
+          files: aqsat.apk
