@@ -35,10 +35,11 @@ jobs:
                   applicationId "com.aqsat.app"
                   minSdk 21
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 2
+                  versionName "1.1"
               }
-              buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+              signingConfigs { fixed { storeFile file('aqsat.jks'); storePassword 'aqsat123'; keyAlias 'aqsat'; keyPassword 'aqsat123' } }
+              buildTypes { release { minifyEnabled false; signingConfig signingConfigs.fixed } }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           AQSAT_EOF
@@ -133,7 +134,7 @@ jobs:
           .wrap{max-width:720px;margin:0 auto;padding:20px max(4vw,16px) 100px}
           h1{font-size:30px;line-height:1.1;margin:4px 0 14px;font-weight:800}
           .sum{background:var(--y);color:var(--yk);border-radius:18px;padding:20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-          .sum .big{grid-column:1/-1}
+          .sum .big,.sum .nxt{grid-column:1/-1}.sum .nxt{border-top:1px solid rgba(16,20,24,.18);padding-top:12px}.sum .nxt b{font-size:28px}.sum .nxt small:last-child{opacity:.85;margin-top:2px}
           .sum small{display:block;font-size:14px;opacity:.75}
           .sum b{font-size:20px;white-space:nowrap}
           .sum .big b{font-size:clamp(34px,10vw,48px);line-height:1.1}
@@ -183,6 +184,7 @@ jobs:
             <h1>دفتر الأقساط</h1>
             <section class="sum" aria-live="polite">
               <div class="big"><small>إجمالي المتبقي عليك</small><b id="sRem">0 ج.م</b></div>
+              <div class="nxt"><small>إجمالي القسط القادم</small><b id="sNext">0 ج.م</b><small id="sNextD"></small></div>
               <div><small>أقساط الشهر ده</small><b id="sMon">0 ج.م</b></div>
               <div><small>أجهزة لسه عليها أقساط</small><b id="sCnt">0</b></div>
             </section>
@@ -272,10 +274,11 @@ jobs:
 
           function render(){
             const q=$('q').value.trim(),f=$('flt').value;
-            let tot=0,mon=0,cnt=0;const now=new Date();
-            for(const it of items){const c=calc(it);tot+=c.remAmt;if(c.rem)cnt++;
+            let tot=0,mon=0,cnt=0,nxt=0,first=null;const now=new Date();
+            for(const it of items){const c=calc(it);tot+=c.remAmt;if(c.rem){cnt++;nxt+=c.inst;if(!first||c.next<first)first=c.next}
               if(c.next&&(c.late||(c.next.getMonth()===now.getMonth()&&c.next.getFullYear()===now.getFullYear())))mon+=c.inst}
-            $('sRem').textContent=fmt(tot);$('sMon').textContent=fmt(mon);$('sCnt').textContent=num(cnt);
+            $('sRem').textContent=fmt(tot);$('sMon').textContent=fmt(mon);$('sCnt').textContent=num(cnt);$('sNext').textContent=fmt(nxt);
+            $('sNextD').textContent=first?(cnt>1?'مجموع القسط الجاي لكل الأجهزة، وأقربهم ':'ميعاده ')+dstr(first):'مفيش أقساط جاية';
             const list=items.filter(it=>{const c=calc(it);
               if(f==='open'&&!c.rem)return false;if(f==='done'&&c.rem)return false;
               return !q||(it.name+' '+(it.shop||'')).includes(q)})
@@ -296,7 +299,7 @@ jobs:
                   <div><small>المقدم</small><b>${fmt(it.down)}</b></div>
                 </div>
                 ${c.n<=60?`<div class="cells" aria-hidden="true">${cells}</div>`:''}
-                <p class="meta" style="margin-bottom:10px">${c.next?`القسط الجاي: <b>${dstr(c.next)}</b>`:`آخر قسط كان ${dstr(addMonths(it.start,c.n-1))}`}</p>
+                <p class="meta" style="margin-bottom:10px">${c.next?`القسط الجاي: <b>${fmt(c.inst)}</b> يوم <b>${dstr(c.next)}</b>`:`آخر قسط كان ${dstr(addMonths(it.start,c.n-1))}`}</p>
                 <div class="acts">
                   ${c.rem?`<button class="pri" data-a="pay" data-id="${esc(it.id)}">دفعت القسط ✓</button>`:''}
                   ${c.paid?`<button data-a="unpay" data-id="${esc(it.id)}">إلغاء آخر قسط</button>`:''}
@@ -328,36 +331,4 @@ jobs:
             const it={id:editing?.id||('d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),
               name:$('fName').value.trim(),shop:$('fShop').value.trim(),total:+$('fTotal').value||0,down:+$('fDown').value||0,
               n,inst:+$('fInst').value||0,start:$('fStart').value,paid:Math.min(n,Math.max(0,Math.round(+$('fPaid').value||0))),
-              created:editing?.created||Date.now()};
-            $('dlg').close();save(it);toast(editing?'اتعدل':'اتضاف الجهاز');
-          });
-          $('list').addEventListener('click',e=>{
-            const b=e.target.closest('button[data-a]');if(!b)return;
-            const it=items.find(x=>x.id===b.dataset.id);if(!it)return;const a=b.dataset.a;
-            if(a==='pay'){const old={...it};save({...it,paid:it.paid+1});toast('اتسجل دفع القسط',()=>save(old))}
-            else if(a==='unpay'){const old={...it};save({...it,paid:it.paid-1});toast('اتلغى آخر قسط',()=>save(old))}
-            else if(a==='edit')openForm(it);
-            else if(a==='del'){delId=it.id;$('cTxt').textContent='هيتحذف «'+it.name+'» وكل بياناته.';$('cdlg').showModal()}
-          });
-          $('cNo').onclick=()=>$('cdlg').close();
-          $('cfrm').addEventListener('submit',e=>{e.preventDefault();$('cdlg').close();
-            const old=items.find(x=>x.id===delId);if(!old)return;del(delId);toast('اتحذف',()=>save(old))});
-          $('tUndo').onclick=()=>{const f=undoFn;undoFn=null;$('toast').style.display='none';if(f)f()};
-          $('q').addEventListener('input',render);$('flt').addEventListener('change',render);
-
-          items=lsLoad();render();note('البيانات محفوظة على الموبايل ده.');
-
-          }
-          </script>
-          </body>
-          </html>
-          AQSAT_EOF
-      - name: Build
-        working-directory: proj
-        run: gradle assembleRelease --no-daemon
-      - run: cp proj/app/build/outputs/apk/release/app-release.apk aqsat.apk
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Aqsat ${{ github.run_number }}
-          files: aqsat.apk
+              created:
